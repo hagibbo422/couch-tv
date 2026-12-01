@@ -572,10 +572,14 @@ class MainActivity : Activity() {
         // The TV's own input list (HDMI and the rest), for the Input quick button when there is no
         // bridge to press the TV_INPUT key. Only where the TV has a screen for it.
         @JavascriptInterface
-        fun canOpenInputs(): Boolean = inputsIntent() != null || passthroughInputs().isNotEmpty()
+        fun canOpenInputs(): Boolean = amazonInputsIntent() != null || inputsIntent() != null || passthroughInputs().isNotEmpty()
 
         @JavascriptInterface
-        fun openInputs(): Boolean = inputsIntent()?.let { start(it) } ?: false
+        fun openInputs(): Boolean = openAmazonInputs() || (inputsIntent()?.let { start(it) } ?: false)
+
+        /** Fire TV: Amazon's home at its Inputs row (false anywhere else). See amazonInputsIntent. */
+        @JavascriptInterface
+        fun amazonInputs(): Boolean = openAmazonInputs()
 
         // The TV's screensaver: Google TV's Ambient mode, where the source and the Google Photos
         // albums are chosen. The dream service only lets the system start a dream, so the TV is
@@ -604,6 +608,9 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun tvInputs(): String {
             val out = JSONArray()
+            // Fire TV: an app cannot switch to one port there (see amazonInputsIntent), so no port list:
+            // the Input button goes straight to Amazon's own Inputs row.
+            if (amazonInputsIntent() != null) return out.toString()
             val all = passthroughInputs()
             val ports = all.filter { it.parentId == null }
             for (p in ports) {
@@ -636,6 +643,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openInput(id: String): Boolean {
             if (id.isBlank()) return false
+            if (openAmazonInputs()) return true
             val view = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(id))
             if (packageManager.resolveActivity(view, 0) != null) return start(view)
             return inputsIntent()?.let { start(it) } ?: false
@@ -769,7 +777,30 @@ class MainActivity : Activity() {
      */
     private fun inputsIntent(): Intent? = INPUT_ACTIONS.asSequence()
         .map { Intent(it) }
-        .firstOrNull { packageManager.resolveActivity(it, 0) != null }
+        .firstOrNull { i ->
+            // Amazon's Live TV app answers SETUP_INPUTS with its Live TV settings, not an input list.
+            packageManager.resolveActivity(i, 0)?.activityInfo?.packageName.let { it != null && it != AMAZON_LIVE_TV }
+        }
+
+    /**
+     * Fire TV (seen on a Toshiba/Insignia Fire TV Edition, AFTALMO, Fire OS 7.7.1.7): Amazon's HDMI player
+     * needs Amazon's own TUNE_INPUT permission, its input list screen is locked the same way, passthrough
+     * links and SETUP_INPUTS open the Live TV settings, and Fire OS blocks the TV's own ADB, so an app on
+     * the TV cannot press the HDMI keys either. What an app can open is Amazon's home at its Inputs row,
+     * where one more press picks the input.
+     */
+    private fun amazonInputsIntent(): Intent? {
+        if (!Build.MANUFACTURER.equals("Amazon", ignoreCase = true)) return null
+        val i = Intent(AMAZON_NAVIGATE_TO_INPUTS).setPackage(FireWatch.AMAZON_HOME)
+        return if (packageManager.resolveActivity(i, 0) != null) i else null
+    }
+
+    /** Amazon's Inputs row, with the Home button watch standing aside so it is not covered at once. */
+    private fun openAmazonInputs(): Boolean {
+        val i = amazonInputsIntent() ?: return false
+        FireWatch.holdFor(AMAZON_INPUTS_HOLD_MS)
+        return start(i)
+    }
 
     /** HDMI and the other passthrough inputs Android lists, minus any the TV's owner hid. */
     private fun passthroughInputs(): List<TvInputInfo> = try {
@@ -1227,6 +1258,10 @@ class MainActivity : Activity() {
     companion object {
         /** A TV's name, as apply.sh passes it: small letters, digits and dashes. */
         private val TV_NAME = Regex("[a-z0-9-]{1,32}")
+
+        private const val AMAZON_NAVIGATE_TO_INPUTS = "com.amazon.tv.action.NAVIGATE_TO_INPUTS"
+        private const val AMAZON_LIVE_TV = "com.amazon.tv.livetv"
+        private const val AMAZON_INPUTS_HOLD_MS = 60_000L   // time to pick an input before Home works as usual
 
         private val INPUT_ACTIONS = listOf(
             "android.settings.TV_INPUT_SETTINGS",           // some Android TV builds

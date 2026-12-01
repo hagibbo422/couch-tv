@@ -952,6 +952,8 @@
     // the TV lists its inputs: couch-tv's own menu, each one opening straight away (#30)
     var list = inputList();
     if (list.length) { openInputMenu(list); return; }
+    // Fire TV: Amazon's home at its Inputs row, from the TV itself, with or without the bridge
+    try { if (TV && TV.amazonInputs && TV.amazonInputs()) return; } catch (e) {}
     var native = function () { try { return !!(TV && TV.openInputs && TV.openInputs()); } catch (e) { return false; } };
     if (OFFLINE) { if (!native()) note(t("no_inputs")); return; }
     api("POST", "/api/key", { key: "input" })

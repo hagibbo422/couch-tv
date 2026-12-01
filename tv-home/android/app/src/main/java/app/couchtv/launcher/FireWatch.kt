@@ -70,8 +70,12 @@ class FireWatch : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        stockInFront = isStockHome(e.packageName?.toString(), e.className?.toString())
-        if (!stockInFront) return
+        val pkg = e.packageName?.toString()
+        stockInFront = isStockHome(pkg, e.className?.toString())
+        if (!stockInFront) {
+            if (pkg == AMAZON_INPUTS) holdUntil = 0L   // an input was picked: Home works as usual again
+            return
+        }
         if (CrashGuard.standingAside(this)) return
         val wait = DEBOUNCE_MS - (System.currentTimeMillis() - last)
         if (wait > 0) {
@@ -88,6 +92,7 @@ class FireWatch : AccessibilityService() {
     }
 
     private fun bringBack() {
+        if (SystemClock.elapsedRealtime() < holdUntil) return   // couch-tv itself opened Amazon's Inputs row
         last = System.currentTimeMillis()
         runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
@@ -103,6 +108,15 @@ class FireWatch : AccessibilityService() {
     companion object {
         /** Set while Android has this service bound. */
         @Volatile var connected = false
+
+        /** Until then the watch leaves the TV's own home on screen (elapsedRealtime). */
+        @Volatile private var holdUntil = 0L
+
+        /** couch-tv is opening the TV's own home on purpose (Fire TV's Inputs row): leave it up for a while. */
+        fun holdFor(ms: Long) { holdUntil = SystemClock.elapsedRealtime() + ms }
+
+        /** Amazon's input app, whose HDMI player comes up once an input is picked. */
+        private const val AMAZON_INPUTS = "com.amazon.tv.inputpreference.service"
         private const val DEBOUNCE_MS = 1200L   // one jump per press, not one per event
         private const val BOOT_WINDOW_MS = 2 * 60_000L
 

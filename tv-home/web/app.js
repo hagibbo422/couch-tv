@@ -102,6 +102,7 @@
     "com.limelight", "com.google.android.play.games", "com.google.android.videos"
   ];
   var GRID_COLS = 12, GRID_MAX = 24;
+  var KEEP_ON = true;   // home.keep_watching: false hides the Keep watching row
   var DOCK_APPS = 10;   // Night: apps in the dock before Settings and More apps (home.dock_size)
   var SETTINGS_PKG = "com.android.tv.settings";
   // The Play Store: always the first tile of More apps, never in the dock's order.
@@ -233,6 +234,7 @@
     VIDEO_ON = !!VIDEO_URL && (typeof ST.video === "boolean" ? ST.video : true);
     GRID_COLS = NIGHT ? 12 : 8;
     DOCK_APPS = Math.max(1, Math.min(10, parseInt(HOME.dock_size, 10) || 10));
+    KEEP_ON = HOME.keep_watching !== false;
     if (smartOn()) DOCK_APPS = Math.min(DOCK_APPS, 9);   // the Smart home tile takes one place in the dock
     CLOCK24 = clock24();
     (Array.isArray(HOME.hide_packages) ? HOME.hide_packages : []).forEach(function (p) {
@@ -785,7 +787,7 @@
     el.classList.toggle("on", on);
     if (NIGHT) {
       // the row shows while someone has a show on the go, or while a song plays
-      var anyone = PEOPLE.some(function (p) { return (data.showsBy[p.id] || []).length; });
+      var anyone = PEOPLE.some(function (p) { return keepOf(p.id).length; });
       $("shelf-section").classList.toggle("empty", !anyone && !on);
       $("np-slot").classList.toggle("on", on);
     }
@@ -1141,10 +1143,12 @@
 
   // Keep watching shows up to ten per person; the row slides along under the remote.
   var KEEP_MAX = 10;
+  // one person's Keep watching, or nothing at all when home.keep_watching is false
+  function keepOf(id) { return KEEP_ON ? (data.showsBy[id] || []) : []; }
   function renderShelf() {
     var track = $("shelf");
-    data.shows = (data.showsBy[who] || []).slice(0, KEEP_MAX);
-    var anyone = PEOPLE.some(function (p) { return (data.showsBy[p.id] || []).length; });
+    data.shows = keepOf(who).slice(0, KEEP_MAX);
+    var anyone = PEOPLE.some(function (p) { return keepOf(p.id).length; });
     // nobody has anything on the go: no empty box, the photo has the space (unless Now playing
     // is up at night). The people switcher stays: with nothing yet (Netflix tells Android nothing on
     // some TVs, issue #23) it is the only way to say who is watching before anything is played.

@@ -258,6 +258,9 @@ def _home(h):
     # or manual (only "Check for updates now"). Without it the TV home asks once on screen.
     if h.get("updates") in ("notify", "manual"):
         out["updates"] = h["updates"]
+    # "keep_watching": false hides the Keep watching row on the TV home
+    if h.get("keep_watching") is False:
+        out["keep_watching"] = False
     # Glass panels (on, or lite: no blur for slower TVs) and a looping video background, a link to
     # an MP4 or MOV. Both off unless config.json or Home settings on the TV switches them on.
     if h.get("glass") in ("off", "on", "lite"):
